@@ -232,6 +232,9 @@ def _is_self_echo(user_text: str, last_spoken: str, elapsed_secs: float, languag
   # Avoid dropping short repeated commands like "volume up" inside "Turned volume up."
   if len(u_list) >= 3 and u in a:
     return True
+  # Word overlap can erase a localized negation. Localized echoes need a matching phrase.
+  if language.split("-")[0] != "en":
+    return False
   u_words = set(u_list)
   a_words = set(a.split())
   overlap = len(u_words & a_words)

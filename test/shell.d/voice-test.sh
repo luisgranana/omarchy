@@ -1218,6 +1218,10 @@ assert _is_self_echo("Open Cliamp", "Switched to workspace 2.", 1.2) is False
 assert _is_self_echo("تم ذلك", "تم ذلك.", 1.2, "ar") is True
 assert _is_self_echo("افتح Obsidian", "تم إغلاق Obsidian.", 1.2, "ar") is False
 assert _is_self_echo("Le navigateur est ouvert.", "D'accord. Le navigateur est ouvert.", 1.2, "fr") is True
+assert not _is_self_echo(
+  "Öffne nicht den Ordner mit den privaten Dateien.",
+  "Ich öffne den Ordner mit den privaten Dateien.", 1.2, "de",
+)
 assert _is_self_echo("تم فتح مدير الملفات.", "حسنًا. تم فتح مدير الملفات.", 1.2, "ar") is True
 assert _is_self_echo("浏览器已经打开下载文件夹", "好的，浏览器已经打开下载文件夹。", 1.2, "zh-CN") is True
 assert _is_self_echo("ブラウザの履歴を表示しました", "はい、ブラウザの履歴を表示しました。", 1.2, "ja") is True
