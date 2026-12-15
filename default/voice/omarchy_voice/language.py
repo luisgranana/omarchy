@@ -67,7 +67,8 @@ def known_language(code: str) -> bool:
 
 def locale_settings(language: str) -> dict:
   registry = _catalog(I18N / "locales.json")
-  return registry.get(language, registry.get(language.split("-")[0], {}))
+  code = language_code(language)
+  return registry.get(code, registry.get(code.split("-")[0], {}))
 
 
 def voice_phrase(language: str, key: str, *values: str) -> str:

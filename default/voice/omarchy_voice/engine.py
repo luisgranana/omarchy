@@ -903,7 +903,7 @@ class VoiceEngine:
     self._bg_lock = threading.Lock()
     self._bg_seq = 0
     self._bg_cancels: dict[int, threading.Event] = {}
-    self._bg_completed: queue.Queue[tuple[str, str | Confirmation]] = queue.Queue()
+    self._bg_completed: queue.Queue[tuple[str, str | Confirmation, str]] = queue.Queue()
     self._last_bg_pending: tuple[int, float, str, threading.Event] | None = None
     self._last_incomplete_stream: tuple[float, str] | None = None
 
@@ -977,7 +977,8 @@ class VoiceEngine:
       self._last_incomplete_stream = None
     return f"{prev_text.rstrip('.')} {user_text.strip()}".strip()
 
-  def _launch_bg_task(self, user_text: str, runner: Callable[[Callable[[], bool]], Iterable[str | Confirmation]]) -> None:
+  def _launch_bg_task(self, user_text: str, runner: Callable[[Callable[[], bool]], Iterable[str | Confirmation]],
+                      language: str) -> None:
     task_cancel = threading.Event()
     with self._bg_lock:
       self._bg_seq += 1
@@ -994,17 +995,19 @@ class VoiceEngine:
           if task_cancel.is_set() or self._stop_event.is_set():
             return
           if isinstance(tok, Confirmation):
-            self._bg_completed.put((user_text, tok))
+            self._bg_completed.put((user_text, tok, language))
             while not tok.cancelled() and not tok.done.wait(0.05):
               pass
           elif tok:
             chunks.append(tok)
         reply = "".join(chunks).strip()
         if reply and not task_cancel.is_set() and not self._stop_event.is_set():
-          self._bg_completed.put((user_text, reply))
+          self._bg_completed.put((user_text, reply, language))
       except Exception as exc:
         if not task_cancel.is_set() and not self._stop_event.is_set():
-          self._bg_completed.put((user_text, f"Sorry, that background task failed: {exc}"))
+          message = (f"Sorry, that background task failed: {exc}" if language.split("-")[0] == "en"
+                     else voice_phrase(language, "voice.error", str(exc)))
+          self._bg_completed.put((user_text, message, language))
       finally:
         with self._bg_lock:
           self._bg_cancels.pop(tid, None)
@@ -1042,13 +1045,14 @@ class VoiceEngine:
       if not self._stop_event.is_set() and not self.once and not turn_cancel.is_set():
         self.overlay.update(active=True, phase="listening")
 
-  def _start_announce_turn(self, user_text: str, reply_text: str | Confirmation) -> None:
-    self._spawn_turn(self._run_announce_turn, (user_text, reply_text), wait_timeout=0.5)
+  def _start_announce_turn(self, user_text: str, reply_text: str | Confirmation, language: str) -> None:
+    self._spawn_turn(self._run_announce_turn, (user_text, reply_text, language), wait_timeout=0.5)
 
   def _run_announce_turn(
     self,
     user_text: str,
     reply_text: str | Confirmation,
+    language: str,
     turn_id: int,
     turn_cancel: threading.Event,
   ) -> None:
@@ -1058,12 +1062,15 @@ class VoiceEngine:
         return
       if isinstance(reply_text, Confirmation) and reply_text.cancelled():
         return
-      self.overlay.update(active=True, phase="speaking", user_text=user_text, assistant_text="")
+      right_to_left = locale_settings(language).get("direction") == "rtl"
+      self.overlay.update(active=True, phase="speaking", user_text=user_text, assistant_text="",
+                          right_to_left=right_to_left)
       self._speak_stream(user_text, iter([reply_text]), turn_id, turn_cancel,
-                         filler_delay=None, record_history=isinstance(reply_text, str))
+                         filler_delay=None, record_history=isinstance(reply_text, str), language=language)
     except Exception as exc:
       if self._is_current_turn(turn_id, turn_cancel):
-        self.overlay.update(active=True, phase="error", assistant_text=voice_phrase(self.language, "voice.error", str(exc)))
+        self.overlay.update(active=True, phase="error", assistant_text=voice_phrase(language, "voice.error", str(exc)),
+                            right_to_left=locale_settings(language).get("direction") == "rtl")
     finally:
       if isinstance(reply_text, Confirmation):
         reply_text.done.set()
@@ -1319,7 +1326,7 @@ class VoiceEngine:
               self._last_incomplete_stream = None
           return
         if mode == "background" and bg_runner is not None:
-          self._launch_bg_task(user_text, bg_runner)
+          self._launch_bg_task(user_text, bg_runner, language)
           self._speak_stream(
             user_text, iter([text]), turn_id, turn_cancel, filler_delay=None, record_history=False, language=language
           )
@@ -1344,7 +1351,8 @@ class VoiceEngine:
                              filler_delay=filler_delay, prepared=prepared, language=language)
     except Exception as exc:
       if self._is_current_turn(turn_id, turn_cancel):
-        self.overlay.update(active=True, phase="error", assistant_text=voice_phrase(language, "voice.error", str(exc)))
+        self.overlay.update(active=True, phase="error", assistant_text=voice_phrase(language, "voice.error", str(exc)),
+                            right_to_left=locale_settings(language).get("direction") == "rtl")
     finally:
       if prepared is not None:
         prepared.cancel()
@@ -1381,6 +1389,7 @@ class VoiceEngine:
       self.overlay.update(
         phase="speaking" if pcm else "listening", assistant_text=spoken_question, confirmation=token,
         command=display_command(request.command), directory=display_command(request.directory),
+        right_to_left=locale_settings(language).get("direction") == "rtl",
       )
       self._last_spoken_text = spoken_question
       self._confirmation_active.set()
@@ -1493,7 +1502,7 @@ class VoiceEngine:
   ) -> None:
     language = language or self.language
     speaks = self._can_speak(language)
-    self.overlay.update(text_reply=not speaks)
+    self.overlay.update(text_reply=not speaks, right_to_left=locale_settings(language).get("direction") == "rtl")
     clause_queue: queue.Queue[tuple[str, bool | Confirmation] | None] = queue.Queue(maxsize=8)
     confirmation_done = threading.Event()
     spoken_parts: list[str] = []
@@ -1889,12 +1898,12 @@ class VoiceEngine:
             and now >= self._speech_cooldown_until
           ):
             try:
-              bg_user, bg_reply = self._bg_completed.get_nowait()
+              bg_user, bg_reply, bg_language = self._bg_completed.get_nowait()
             except queue.Empty:
               bg_user = bg_reply = ""
             if bg_reply:
               last_activity = now
-              self._start_announce_turn(bg_user, bg_reply)
+              self._start_announce_turn(bg_user, bg_reply, bg_language)
               continue
           if self.idle_timeout_secs > 0 and (time.monotonic() - last_activity) >= self.idle_timeout_secs:
             break

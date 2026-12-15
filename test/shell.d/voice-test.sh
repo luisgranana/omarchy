@@ -589,6 +589,7 @@ finally:
 # --- VoiceAPIClient keep-alive, auth failure fast-fail, and endpoints ---
 stub_voice_socks = []
 stub_speech_requests = []
+stub_stt_requests = []
 class StubVoiceHandler(http.server.BaseHTTPRequestHandler):
   protocol_version = "HTTP/1.1"
   disable_nagle_algorithm = True
@@ -611,7 +612,8 @@ class StubVoiceHandler(http.server.BaseHTTPRequestHandler):
     if not self._check_auth(): return
     body = json.dumps({
       "models": {"stt": ["s"], "tts": ["t"], "vad": ["v"], "turn": ["u"]},
-      "tts_languages": ["da"], "voices": ["woman"], "tts_presets": {"da": ["woman"]},
+      "stt_languages": ["en_US", "tl"],
+      "tts_languages": ["da", "tl"], "voices": ["woman"], "tts_presets": {"da": ["woman"]},
     }).encode()
     self.send_response(200)
     self.send_header("Content-Length", str(len(body)))
@@ -626,6 +628,7 @@ class StubVoiceHandler(http.server.BaseHTTPRequestHandler):
     elif self.path.startswith("/v1/audio/turn"):
       body = b'{"complete": true, "probability": 0.97}'
     elif self.path.startswith("/v1/audio/transcriptions"):
+      stub_stt_requests.append(self.path)
       body = json.dumps({"text": f"heard {len(raw)} bytes"}).encode()
     elif self.path.startswith("/v1/audio/speech"):
       stub_speech_requests.append(json.loads(raw))
@@ -666,6 +669,10 @@ try:
   assert cli.is_speech(b"\x00\x00" * 512) is False
   assert cli.turn_complete(b"\x10\x20" * 512) is True
   assert cli.transcribe(b"\x01\x02" * 32) == "heard 64 bytes"
+  cli.transcribe_with_language(b"\x01\x02", language="en")
+  assert stub_stt_requests[-1].endswith("&language=en_US")
+  cli.transcribe_with_language(b"\x01\x02", language="fil")
+  assert stub_stt_requests[-1].endswith("&language=tl")
   pcm_out, sr_out = cli.synthesize("Hello world")
   assert sr_out == 24000 and len(pcm_out) == 32
   cli.synthesize("Hej", voice="man", language="da-DK")
@@ -674,6 +681,8 @@ try:
   assert stub_speech_requests[-1]["voice"] == "man"
   cli.synthesize("Hej", voice="man", language="sv")
   assert stub_speech_requests[-1]["voice"] == "man"
+  cli.synthesize("Kumusta", language="fil")
+  assert stub_speech_requests[-1]["language"] == "tl"
   # The server drops idle kept-alive connections, as voice-lite does while a
   # slow agent answers: the next request reconnects instead of failing the turn.
   for sock in list(stub_voice_socks):
@@ -1389,6 +1398,10 @@ assert not has_dictate_intent("Skriv en dikt", "sv")
 assert not has_dictate_intent("Skriv et dikt", "no")
 assert has_dictate_intent("سلام را تایپ کن", "fa") is True
 assert has_dictate_intent("سلام را تایپ نکن", "fa") is False
+assert has_dictate_intent("Obsidian খোলো আর সভার নোট লেখো", "bn")
+assert not has_dictate_intent("একটি কবিতা লেখো", "bn")
+assert has_dictate_intent("Obsidian'ı aç ve toplantı notları yaz", "tr")
+assert not has_dictate_intent("Bir şiir yaz", "tr")
 assert _has_local_dictate_intent("What type of car is that?") is False
 assert _has_local_dictate_intent("Explain this type error in Python") is False
 assert try_local_reflex("Go back to the workspace one.", runner=dict_run, spawn=lambda _: None) == "Switched to workspace 1."
@@ -1535,7 +1548,7 @@ def fake_half_bg(cancel_check):
     return
   if cancel_check():
     stitch_cancelled.set()
-stitch_eng._launch_bg_task("I'm doing great. Um what are all the companies that Elon Musk", fake_half_bg)
+stitch_eng._launch_bg_task("I'm doing great. Um what are all the companies that Elon Musk", fake_half_bg, "en")
 combined = stitch_eng._maybe_stitch_with_pending_bg("Running as CEO.")
 assert combined == "I'm doing great. Um what are all the companies that Elon Musk Running as CEO.", combined
 assert stitch_eng._bg_task_count() == 0
@@ -1976,12 +1989,14 @@ def background_runner(cancelled):
   assert background_request.approved and not cancelled()
   yield "Finished."
 
-gate._launch_bg_task("Remove a temporary file", background_runner)
-assert gate._bg_completed.get(timeout=2)[1] is background_request
+gate._launch_bg_task("Remove a temporary file", background_runner, "ar")
+assert gate._bg_completed.get(timeout=2)[1:] == (background_request, "ar")
 assert gate._bg_completed.empty()
-with patch.object(gate, "_speak_stream", side_effect=lambda *args, **kwargs: setattr(background_request, "approved", True)):
-  gate._run_announce_turn("", background_request, 0, threading.Event())
-assert gate._bg_completed.get(timeout=2)[1] == "Finished."
+with patch.object(gate, "_speak_stream", side_effect=lambda *args, **kwargs: setattr(background_request, "approved", True)) as announce:
+  gate._run_announce_turn("", background_request, "ar", 0, threading.Event())
+  assert announce.call_args.kwargs["language"] == "ar"
+  assert json.loads(gate.overlay.state_file.read_text())["right_to_left"]
+assert gate._bg_completed.get(timeout=2)[1:] == ("Finished.", "ar")
 
 class ConfirmingBrain(FakeBrain):
   def stream_reply(self, user_text, history, **_):
