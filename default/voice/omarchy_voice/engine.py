@@ -1223,7 +1223,10 @@ class VoiceEngine:
       )
 
       if self.recognition_notice and has_dictate_intent(user_text, self.requested_language):
-        self.overlay.update(active=True, phase="listening", text_reply=True, assistant_text=self.recognition_notice)
+        self.overlay.update(
+          active=True, phase="listening", text_reply=True, assistant_text=self.recognition_notice,
+          right_to_left=locale_settings(self.requested_language).get("direction") == "rtl",
+        )
         if self.once:
           turn_cancel.wait(4.0)
         return
@@ -1935,7 +1938,7 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
           confirm_destructive_actions=load_confirm_destructive_actions(),
           language=language,
         )
-        overlay = ShellOverlayBridge(rdir, language=language)
+        overlay = ShellOverlayBridge(rdir, language=requested_language if english_fallback else language)
         headphones = is_headphone_output()
         aec = PipeWireAEC(enabled=True, state_dir=rdir)
         ducker = AudioDucker(state_dir=rdir, duck_pct=25 if headphones else 12, enabled=True)

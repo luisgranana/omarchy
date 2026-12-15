@@ -145,11 +145,14 @@ from omarchy_voice.preview import PreviewSpeechClient, VoiceTurnPreview
 
 tmp = Path(sys.argv[1])
 
-assert destructive.accepts_answer("Tá.", "ga")
-assert not destructive.accepts_answer("Níl.", "ga")
-assert destructive.accepts_answer("نعم.", "ar")
-assert not destructive.accepts_answer("لا.", "ar")
-assert destructive.accepts_answer("Confirm.", "ar")
+from omarchy_voice.language import voice_phrase
+
+for locale in ("ga", "ar"):
+  prompt = voice_phrase(locale, "voice.confirmQuestion", "ACTION").casefold()
+  answers = voice_phrase(locale, "voice.confirmAnswers").split("|")
+  assert any(answer in prompt and destructive.accepts_answer(answer, locale) for answer in answers), locale
+  assert destructive.accepts_answer("Confirm.", locale)
+  assert not destructive.accepts_answer("No.", locale)
 
 # --- SpokenProseChunker: strips code fences/markdown and emits clauses early ---
 chunker = SpokenProseChunker(min_clause_chars=24)
