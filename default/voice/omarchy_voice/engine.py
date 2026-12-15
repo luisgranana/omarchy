@@ -61,7 +61,7 @@ from .client import (
 from .destructive import Confirmation, accepts_answer, display_command, question
 from .language import (
   desktop_language, is_local_stop_phrase, known_language, language_code, language_matches,
-  voice_phrase,
+  locale_settings, normalize_spoken_command, voice_phrase,
 )
 from .preview import PreviewSpeechClient, VoiceTurnPreview
 
@@ -203,10 +203,13 @@ def _norm_phrase(text: str) -> str:
 _CORRECTION_STARTERS = frozenset({"no", "nope", "wait", "actually", "not", "stop", "cancel"})
 
 
-def _is_self_echo(user_text: str, last_spoken: str, elapsed_secs: float) -> bool:
+def _is_self_echo(user_text: str, last_spoken: str, elapsed_secs: float, language: str = "en") -> bool:
   """Detect when STT picked up an acoustic echo of what the assistant just said."""
   if not last_spoken or elapsed_secs < 0 or elapsed_secs > SELF_ECHO_WINDOW_SECS:
     return False
+  if language.split("-")[0] != "en":
+    spoken = normalize_spoken_command(last_spoken)
+    return bool(spoken) and normalize_spoken_command(user_text) == spoken
   u = _norm_phrase(user_text)
   a = _norm_phrase(last_spoken)
   if not u or not a:
@@ -753,7 +756,7 @@ def _atomic_write_json(path: Path, payload: dict) -> None:
 class ShellOverlayBridge:
   """Writes 0600 state.json and nudges Quickshell asynchronously so capture frames never stall."""
 
-  def __init__(self, state_dir: Path, enable_ipc: bool = True) -> None:
+  def __init__(self, state_dir: Path, enable_ipc: bool = True, language: str = "en") -> None:
     self.state_file = state_dir / "state.json"
     self.enable_ipc = enable_ipc and shutil.which("omarchy-shell") is not None
     self._lock = threading.Lock()
@@ -766,6 +769,7 @@ class ShellOverlayBridge:
       "mode": "live",
       "user_text": "",
       "assistant_text": "",
+      "right_to_left": locale_settings(language).get("direction") == "rtl",
       "brain": "",
       "aec": False,
       "bg_tasks": 0,
@@ -1194,14 +1198,17 @@ class VoiceEngine:
 
       since_spoken = time.monotonic() - self._last_spoken_at if self._last_spoken_at > 0 else 9999.0
       if not self.once:
-        if _is_self_echo(user_text, self._last_spoken_text, since_spoken):
+        if _is_self_echo(user_text, self._last_spoken_text, since_spoken, language):
           _vlog("dropped", reason="self_echo", since_s=round(since_spoken, 2), text=user_text)
           return
-        if _is_ack_loop(user_text, self._last_spoken_text, since_spoken):
+        if english and _is_ack_loop(user_text, self._last_spoken_text, since_spoken):
           _vlog("dropped", reason="ack_loop", since_s=round(since_spoken, 2), text=user_text)
           return
 
-      self.overlay.update(active=True, phase="thinking", user_text=user_text, assistant_text="")
+      self.overlay.update(
+        active=True, phase="thinking", user_text=user_text, assistant_text="",
+        right_to_left=locale_settings(language).get("direction") == "rtl",
+      )
 
       if self.recognition_notice and has_dictate_intent(user_text, self.requested_language):
         self.overlay.update(active=True, phase="listening", text_reply=True, assistant_text=self.recognition_notice)
@@ -1914,8 +1921,9 @@ def run_live_session(once: bool = False, voice: str = "") -> int:
           allow_desktop_actions=allow_desktop_actions,
           preference=load_brain_preference(),
           confirm_destructive_actions=load_confirm_destructive_actions(),
+          language=language,
         )
-        overlay = ShellOverlayBridge(rdir)
+        overlay = ShellOverlayBridge(rdir, language=language)
         headphones = is_headphone_output()
         aec = PipeWireAEC(enabled=True, state_dir=rdir)
         ducker = AudioDucker(state_dir=rdir, duck_pct=25 if headphones else 12, enabled=True)

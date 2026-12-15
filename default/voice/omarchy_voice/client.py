@@ -356,6 +356,7 @@ class VoiceAPIClient:
     self._has_vad = False
     self._has_turn = False
     self.tts_languages = ("en",)
+    self._stt_language_aliases: dict[str, str] = {}
     self._speech_presets: dict[str, tuple[str, ...]] = {}
     self._energy_vad = EnergyVAD()
 
@@ -392,6 +393,12 @@ class VoiceAPIClient:
       self._has_turn = bool(models.get("turn"))
     if isinstance(props, dict):
       self.tts_languages = _voice_languages(props.get("tts_languages"))
+      stt_languages = props.get("stt_languages")
+      if isinstance(stt_languages, list):
+        self._stt_language_aliases = {
+          code: advertised for advertised in stt_languages
+          if (code := language_code(advertised)) and code != advertised
+        }
       presets = props.get("tts_presets")
       if isinstance(presets, dict):
         self._speech_presets = {
@@ -464,7 +471,10 @@ class VoiceAPIClient:
       return "", ""
     params = {"sample_rate": int(sample_rate)}
     if language:
-      params["language"] = language
+      base = language.split("-")[0]
+      params["language"] = self._stt_language_aliases.get(
+        language, self._stt_language_aliases.get(base, language),
+      )
     status, _, data = self._stt_chan.request(
       "POST",
       "/v1/audio/transcriptions?" + urllib.parse.urlencode(params),

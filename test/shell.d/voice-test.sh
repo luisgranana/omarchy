@@ -49,6 +49,12 @@ const textReply = m.stateFromPayload(JSON.stringify({
 }));
 assert.strictEqual(textReply.replyText, longReply, "the complete recognition-only reply stays visible between turns");
 assert.strictEqual(textReply.caption, "");
+assert.strictEqual(textReply.rightToLeft, false);
+const arabicReply = m.stateFromPayload(JSON.stringify({
+  active: true, phase: "listening", assistant_text: "هذه إجابة.", text_reply: true, right_to_left: true
+}));
+assert.strictEqual(arabicReply.rightToLeft, true);
+assert.strictEqual(arabicReply.replyText, "هذه إجابة.");
 assert.strictEqual(nullPayload.opened, false);
 assert.strictEqual(nullPayload.phase, "idle");
 
@@ -138,6 +144,12 @@ from omarchy_voice.engine import (
 from omarchy_voice.preview import PreviewSpeechClient, VoiceTurnPreview
 
 tmp = Path(sys.argv[1])
+
+assert destructive.accepts_answer("Tá.", "ga")
+assert not destructive.accepts_answer("Níl.", "ga")
+assert destructive.accepts_answer("نعم.", "ar")
+assert not destructive.accepts_answer("لا.", "ar")
+assert destructive.accepts_answer("Confirm.", "ar")
 
 # --- SpokenProseChunker: strips code fences/markdown and emits clauses early ---
 chunker = SpokenProseChunker(min_clause_chars=24)
@@ -1203,6 +1215,8 @@ assert pcm_rms(norm_tone) > pcm_rms(quiet_tone) * 4.0 and pcm_rms(norm_tone) <= 
 assert _is_self_echo("Got it.", "Got it.", 0.8) is True
 assert _is_self_echo("Switched to workspace 2.", "Switched to workspace 2.", 1.2) is True
 assert _is_self_echo("Open Cliamp", "Switched to workspace 2.", 1.2) is False
+assert _is_self_echo("تم ذلك", "تم ذلك.", 1.2, "ar") is True
+assert _is_self_echo("افتح Obsidian", "تم إغلاق Obsidian.", 1.2, "ar") is False
 assert _is_ack_loop("Glad to help.", "Got it.", 2.0) is True
 assert _is_ack_loop("Standing by.", "Glad to help.", 1.5) is True
 assert _is_ack_loop("Got it.", "Standing by.", 4.0) is True
