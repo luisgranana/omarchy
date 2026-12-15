@@ -1877,10 +1877,10 @@ _LOCALIZED_DICTATE = {
   "sw": r"(?:^|\bna\s+)(?:andika|uandike|chapa)\s+\S|\bandika\s+tu\s+namba\b",
   "ta": r"(?:டைப் செய்|டைப் செய்யுங்கள்|தட்டச்சு செய்|தட்டச்சு செய்யுங்கள்)[.!\s]*$",
   "th": r"(?:^|แล้ว)พิมพ์\s*\S|พิมพ์แค่ตัวเลข",
-  "tr": r"(?:\btuşla|(?:\baç ve\s+.+|[”\"]|\bsadece\s+\d+)\s+\byaz(?:ın)?)[.!\s]*$",
+  "tr": r"(?:\btuşla|(?:\baç ve\s+.+|[”\"]|\bsadece\s+(?:sayıyı|rakamı|\d+))\s+\byaz(?:ın)?)[.!\s]*$",
   "uk": r"(?:^|\bі\s+|\bй\s+|\bпросто\s+)(?:надрукуй|введи|набери)\s+\S",
   "ur": r"(?:ٹائپ کرو|ٹائپ کر دو|ٹائپ کریں)[۔.!\s]*$",
-  "uz": r"\b(?:kiriting|deb\s+yoz(?:ib qo[ʻ'‘]y)?)[.!\s]*$",
+  "uz": r"\b(?:kiriting|(?:deb|faqat sonni)\s+yoz(?:ib qo[ʻ'‘]y)?)[.!\s]*$",
   "vi": r"(?:^|\bvà\s+|\bchỉ cần\s+)(?:gõ|nhập|đánh máy)\s+\S",
 }
 

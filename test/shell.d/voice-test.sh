@@ -1402,6 +1402,10 @@ assert has_dictate_intent("Obsidian খোলো আর সভার নোট �
 assert not has_dictate_intent("একটি কবিতা লেখো", "bn")
 assert has_dictate_intent("Obsidian'ı aç ve toplantı notları yaz", "tr")
 assert not has_dictate_intent("Bir şiir yaz", "tr")
+assert has_dictate_intent("Yüzün yarısı kaç? Sadece sayıyı yaz.", "tr")
+assert not has_dictate_intent("Sadece şiiri yaz.", "tr")
+assert has_dictate_intent("Yuzning yarmi qancha? Faqat sonni yoz.", "uz")
+assert not has_dictate_intent("Faqat xatni yoz.", "uz")
 assert _has_local_dictate_intent("What type of car is that?") is False
 assert _has_local_dictate_intent("Explain this type error in Python") is False
 assert try_local_reflex("Go back to the workspace one.", runner=dict_run, spawn=lambda _: None) == "Switched to workspace 1."
