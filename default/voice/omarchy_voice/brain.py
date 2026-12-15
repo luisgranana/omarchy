@@ -1845,7 +1845,10 @@ _LOCALIZED_DICTATE = {
   "cs": r"(?:^|\ba\s+|\bprostě\s+|\bjen\s+)(?:napiš|zadej|nadiktuj)\s+\S",
   "el": r"(?:^|\bκαι\s+|\bαπλώς\s+)(?:γράψε|πληκτρολόγησε)\s+\S",
   "et": r"(?:^|\bja\s+)(?:kirjuta|trüki)\s+\S|\b(?:kirjuta|trüki)\s+(?:lihtsalt|ainult)\b",
-  "fa": r"(?:^|\bو\s+|\bفقط\s+.+?\s+)تایپ\s+(?:کن|کنید)(?:\s|$)",
+  "fa": (
+    r"(?:^|\bو\s+|\bفقط\s+.+?\s+)تایپ\s+(?:کن|کنید)(?:\s|$)"
+    r"|\b(?:را|رو)\s+تایپ\s+کن(?:ید)?[.!؟\s]*$"
+  ),
   "fi": r"(?:^|\bja\s+)(?:kirjoita|näppäile|sanele)\s+\S|\bkirjoita\s+(?:vain|pelkkä)\b",
   "fil": r"(?:^|\bat\s+)i-type\s+\S|\bi-type\s+(?:mo\s+)?na\s+lang\b",
   "ga": r"(?:^|\bagus\s+)clóscríobh\s+\S|\bclóscríobh\s+an\s+uimhir\b",

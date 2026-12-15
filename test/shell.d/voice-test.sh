@@ -1217,6 +1217,11 @@ assert _is_self_echo("Switched to workspace 2.", "Switched to workspace 2.", 1.2
 assert _is_self_echo("Open Cliamp", "Switched to workspace 2.", 1.2) is False
 assert _is_self_echo("تم ذلك", "تم ذلك.", 1.2, "ar") is True
 assert _is_self_echo("افتح Obsidian", "تم إغلاق Obsidian.", 1.2, "ar") is False
+assert _is_self_echo("Le navigateur est ouvert.", "D'accord. Le navigateur est ouvert.", 1.2, "fr") is True
+assert _is_self_echo("تم فتح مدير الملفات.", "حسنًا. تم فتح مدير الملفات.", 1.2, "ar") is True
+assert _is_self_echo("浏览器已经打开下载文件夹", "好的，浏览器已经打开下载文件夹。", 1.2, "zh-CN") is True
+assert _is_self_echo("ブラウザの履歴を表示しました", "はい、ブラウザの履歴を表示しました。", 1.2, "ja") is True
+assert _is_self_echo("打开浏览器", "已打开浏览器。", 1.2, "zh-CN") is False
 assert _is_ack_loop("Glad to help.", "Got it.", 2.0) is True
 assert _is_ack_loop("Standing by.", "Glad to help.", 1.5) is True
 assert _is_ack_loop("Got it.", "Standing by.", 4.0) is True
@@ -1375,6 +1380,8 @@ assert not has_dictate_intent("Escreve um poema", "pt")
 assert not has_dictate_intent("Scrivi una poesia", "it")
 assert not has_dictate_intent("Skriv en dikt", "sv")
 assert not has_dictate_intent("Skriv et dikt", "no")
+assert has_dictate_intent("سلام را تایپ کن", "fa") is True
+assert has_dictate_intent("سلام را تایپ نکن", "fa") is False
 assert _has_local_dictate_intent("What type of car is that?") is False
 assert _has_local_dictate_intent("Explain this type error in Python") is False
 assert try_local_reflex("Go back to the workspace one.", runner=dict_run, spawn=lambda _: None) == "Switched to workspace 1."

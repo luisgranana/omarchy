@@ -20,6 +20,7 @@ import subprocess
 import sys
 import threading
 import time
+import unicodedata
 from typing import Callable, Iterable, Iterator
 import wave
 
@@ -61,7 +62,7 @@ from .client import (
 from .destructive import Confirmation, accepts_answer, display_command, question
 from .language import (
   desktop_language, is_local_stop_phrase, known_language, language_code, language_matches,
-  locale_settings, normalize_spoken_command, voice_phrase,
+  locale_settings, voice_phrase,
 )
 from .preview import PreviewSpeechClient, VoiceTurnPreview
 
@@ -196,8 +197,15 @@ def _is_session_stop_phrase(text: str) -> bool:
   return bool(words) and " ".join(words) in _SESSION_STOP_PHRASES
 
 
-def _norm_phrase(text: str) -> str:
-  return " ".join(_NORM_WORDS_RE.findall((text or "").lower()))
+def _norm_phrase(text: str, language: str = "en") -> str:
+  if language.split("-")[0] == "en":
+    return " ".join(_NORM_WORDS_RE.findall((text or "").lower()))
+  normalized = unicodedata.normalize("NFC", text or "").casefold()
+  words = "".join(
+    char if unicodedata.category(char)[0] in "LMN" or char == "'" else " "
+    for char in normalized
+  )
+  return " ".join(words.split())
 
 
 _CORRECTION_STARTERS = frozenset({"no", "nope", "wait", "actually", "not", "stop", "cancel"})
@@ -207,11 +215,8 @@ def _is_self_echo(user_text: str, last_spoken: str, elapsed_secs: float, languag
   """Detect when STT picked up an acoustic echo of what the assistant just said."""
   if not last_spoken or elapsed_secs < 0 or elapsed_secs > SELF_ECHO_WINDOW_SECS:
     return False
-  if language.split("-")[0] != "en":
-    spoken = normalize_spoken_command(last_spoken)
-    return bool(spoken) and normalize_spoken_command(user_text) == spoken
-  u = _norm_phrase(user_text)
-  a = _norm_phrase(last_spoken)
+  u = _norm_phrase(user_text, language)
+  a = _norm_phrase(last_spoken, language)
   if not u or not a:
     return False
   u_list = u.split()
@@ -220,6 +225,10 @@ def _is_self_echo(user_text: str, last_spoken: str, elapsed_secs: float, languag
     return False
   if u == a:
     return True
+  if language.split("-")[0] in {"ja", "th", "zh"}:
+    fragment = u.replace(" ", "")
+    if not fragment.isascii() and len(fragment) >= 8 and fragment in a.replace(" ", ""):
+      return True
   # Avoid dropping short repeated commands like "volume up" inside "Turned volume up."
   if len(u_list) >= 3 and u in a:
     return True
